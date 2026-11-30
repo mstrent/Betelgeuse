@@ -1592,6 +1592,15 @@ private:
                 args.push_back("--expert-frequencies");
                 args.push_back(route_profile.string());
             }
+            // the engine's conversation cache (ink2_session.cuh): parked conversations and shared-prefix branch points in pinned host memory
+            if (const char * env = std::getenv("INK2_CONVERSATION_CACHE_MIB"); env != nullptr && std::atoi(env) > 0) {
+                args.push_back("--conversation-cache-mib");
+                args.push_back(std::to_string(std::atoi(env)));
+                if (const char * mt = std::getenv("INK2_CONVERSATION_CACHE_MIN_TOKENS"); mt != nullptr && std::atoi(mt) > 0) {
+                    args.push_back("--conversation-cache-min-tokens");
+                    args.push_back(std::to_string(std::atoi(mt)));
+                }
+            }
             direct_worker = std::make_unique<inkling2_server_worker>();
             if (!direct_worker->start(args)) {
                 throw std::runtime_error("failed to start direct checkpoint engine");
