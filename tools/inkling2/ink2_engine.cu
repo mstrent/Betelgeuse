@@ -7214,11 +7214,12 @@ void draft_device(int p) {
         mlp_out = D.x;
     }
     kd_add_rms<<<DBLK, 512>>>(D.x, D.res, D.norm, D.out, 0);
-    const float* rows = D.out + H;   // the 7 mask rows
-    gemv_multi(E.unembed, 0, VOCAB, rows, H, D.base, VOCAB, DBLK - 1);
-    gemv_multi(D.rout, 0, 3 * MR, rows, H, D.mctx, 3 * MR, DBLK - 1);
+    const float* rows = D.out + H;   // the mask rows
+    const int nd = g_spec_draft_n_max > 0 ? g_spec_draft_n_max : DBLK - 1;   // only the drafts that are verified
+    gemv_multi(E.unembed, 0, VOCAB, rows, H, D.base, VOCAB, nd);
+    gemv_multi(D.rout, 0, 3 * MR, rows, H, D.mctx, 3 * MR, nd);
     CK(cudaMemsetAsync(D.state, 0, MR * 4));
-    for (int i = 0; i < DBLK - 1; ++i) {
+    for (int i = 0; i < nd; ++i) {
         kd_markov_in<<<1, MR>>>(D.state, D.w1.d, D.w1.fp8, D.w1.fp8s, D.drafts + i, D.in1);
         gemv(D.rsp, D.in1, D.raw);
         kd_markov_gate<<<1, MR>>>(D.raw, D.mctx + (size_t) i * 3 * MR, D.cf, D.state, D.latent);
