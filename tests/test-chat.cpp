@@ -5482,6 +5482,56 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
             .run();
     }
 
+    // Inkling 2 - channel special tokens, one <|end_message|> closing every part, tool name before the call marker
+    {
+        auto tst = peg_tester("models/templates/thinkingmachines-Inkling-2-Mini.jinja", detailed_debug);
+        const std::string T = "<|message_model|><|content_text|>", R = "<|message_model|><|content_thinking|>", E = "<|end_message|>";
+        auto call = [&](const std::string & name, const std::string & args) {
+            return "<|message_model|>" + name + "<|content_invoke_tool_json|>{\"name\":\"" + name + "\",\"args\":" + args + "}" + E;
+        };
+
+        tst.test(T + "Hello, world!\nWhat's up?" + E).expect(message_assist).run();
+
+        tst.test(R + "I'm\nthinking" + E + T + "Hello, world!\nWhat's up?" + E)
+            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+            .expect(simple_assist_msg("Hello, world!\nWhat's up?", "I'm\nthinking"))
+            .run();
+
+        tst.test(call("special_function", "{\"arg1\":1}"))
+            .tools({ special_function_tool })
+            .expect(simple_assist_msg("", "", "special_function", "{\"arg1\":1}"))
+            .run();
+
+        tst.test(R + "I need the tool" + E + call("special_function", "{\"arg1\":1}"))
+            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+            .tools({ special_function_tool })
+            .expect(simple_assist_msg("", "I need the tool", "special_function", "{\"arg1\":1}"))
+            .run();
+
+        // two calls without parallel_tool_calls, and thinking between calls, still come back as tool calls
+        tst.test(call("special_function", "{\"arg1\":1}") + call("special_function_with_opt", "{\"arg1\":1,\"arg2\":2}"))
+            .tools({ special_function_tool, special_function_tool_with_optional_param })
+            .expect_tool_calls({
+                { "special_function", "{\"arg1\":1}", "" },
+                { "special_function_with_opt", "{\"arg1\":1,\"arg2\":2}", "" },
+            })
+            .run();
+
+        tst.test(call("special_function", "{\"arg1\":1}") + R + "and one more" + E + call("python", "{\"code\":\"print(1)\"}"))
+            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+            .parallel_tool_calls(true)
+            .tools({ special_function_tool, python_tool })
+            .expect_reasoning("and one more")
+            .expect_tool_calls({
+                { "special_function", "{\"arg1\":1}", "" },
+                { "python", "{\"code\":\"print(1)\"}", "" },
+            })
+            .run();
+
+        // output without channel markers is plain content
+        tst.test("Hello, world!\nWhat's up?").expect(message_assist).run();
+    }
+
     // Kimi-K2-Thinking tests - custom parser
     // Unique feature: tool call ID embeds function name as functions.<name>:<counter>
     {
