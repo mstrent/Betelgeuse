@@ -2397,12 +2397,23 @@ private:
                 return false;
             }
             const auto & sampling = task.params.sampling;
-            if (!sampling.grammar.empty() || !sampling.logit_bias.empty() || sampling.n_probs > 0 ||
-                sampling.dynatemp_range != 0.0f || sampling.typ_p != 1.0f || sampling.xtc_probability != 0.0f ||
+            // These change what is returned, so they cannot be dropped silently.
+            if (!sampling.grammar.empty() || !sampling.logit_bias.empty() || sampling.n_probs > 0) {
+                send_error(task, "direct checkpoint mode does not support grammar, logit_bias or n_probs", ERROR_TYPE_NOT_SUPPORTED);
+                return false;
+            }
+            // the engine samples with temperature, top-k, top-p and min-p only; clients often send saved penalty/DRY/XTC settings, so warn once and ignore them
+            if (sampling.dynatemp_range != 0.0f || sampling.typ_p != 1.0f || sampling.xtc_probability != 0.0f ||
                 sampling.penalty_repeat != 1.0f || sampling.penalty_freq != 0.0f || sampling.penalty_present != 0.0f ||
                 sampling.dry_multiplier != 0.0f || sampling.mirostat != 0 || sampling.top_n_sigma >= 0.0f) {
-                send_error(task, "direct checkpoint mode supports temperature, top-k, top-p, and min-p sampling", ERROR_TYPE_NOT_SUPPORTED);
-                return false;
+                static bool warned = false;
+                if (!warned) {
+                    warned = true;
+                    SRV_WRN("direct checkpoint mode ignores dynatemp, typ_p, xtc, repeat/frequency/presence penalties, "
+                            "DRY, mirostat and top_n_sigma (request: repeat %.2f freq %.2f presence %.2f dry %.2f xtc %.2f typ_p %.2f)\n",
+                            sampling.penalty_repeat, sampling.penalty_freq, sampling.penalty_present,
+                            sampling.dry_multiplier, sampling.xtc_probability, sampling.typ_p);
+                }
             }
             for (const auto token : task.tokens.get_tokens()) {
                 if (token < 0 || token >= llama_vocab_n_tokens(vocab)) {
