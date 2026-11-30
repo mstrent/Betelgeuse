@@ -1008,6 +1008,12 @@ static void test_filters(testing & t) {
         "{\"a\": 1, \"b\": 2}"
     );
 
+    test_template(t, "tojson sort_keys=true numeric keys",
+        "{{ {10: 'a', 9: 'b', 100: 'c'}|tojson(sort_keys=true, separators=(',', ':')) }}",
+        json::object(),
+        "{\"9\":\"b\",\"10\":\"a\",\"100\":\"c\"}"
+    );
+
     test_template(t, "tojson",
         "{{ data|tojson }}",
         {{"data", {{"a", 1}, {"b", json::array({1, 2})}}}},
